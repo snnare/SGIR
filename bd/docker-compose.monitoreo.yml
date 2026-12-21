@@ -1,89 +1,89 @@
 services:
   mysql5:
-    image: mysql:5.7
+    image: docker.io/library/mysql:5.7
     container_name: sgir_mysql5
-    restart: always
+    restart: unless-stopped
     environment:
-      - MYSQL_ROOT_PASSWORD=sgir
-      - MYSQL_DATABASE=sgir_db_5
-      - MYSQL_USER=sgir
-      - MYSQL_PASSWORD=sgir
+      - MYSQL_ROOT_PASSWORD=${MYSQL5_ROOT_PASSWORD:-sgir}
+      - MYSQL_DATABASE=${MYSQL5_DB:-sgir_db_5}
+      - MYSQL_USER=${MYSQL5_USER:-sgir}
+      - MYSQL_PASSWORD=${MYSQL5_PASSWORD:-sgir}
     ports:
       - "3305:3306"
     volumes:
-      - ./monitoreo/mysql5/01_usuario_mysql5.sql:/docker-entrypoint-initdb.d/01_init.sql
-      - ./monitoreo/mysql5/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
+      - ./monitoreo/mysql5/01_usuario_mysql5.sql:/docker-entrypoint-initdb.d/01_init.sql:ro,Z
+      - ./monitoreo/mysql5/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro,Z
     networks:
       - monitoreo_net
 
   mysql8:
-    image: mysql:8.0
+    image: docker.io/library/mysql:8.0
     container_name: sgir_mysql8
-    restart: always
+    restart: unless-stopped
     environment:
-      - MYSQL_ROOT_PASSWORD=sgir
-      - MYSQL_DATABASE=sgir_db_8
-      - MYSQL_USER=sgir
-      - MYSQL_PASSWORD=sgir
+      - MYSQL_ROOT_PASSWORD=${MYSQL8_ROOT_PASSWORD:-sgir}
+      - MYSQL_DATABASE=${MYSQL8_DB:-sgir_db_8}
+      - MYSQL_USER=${MYSQL8_USER:-sgir}
+      - MYSQL_PASSWORD=${MYSQL8_PASSWORD:-sgir}
     ports:
       - "3308:3306"
     volumes:
-      - ./monitoreo/mysql8/01_usuario_mysql8.sql:/docker-entrypoint-initdb.d/01_usuario.sql
-      - ./monitoreo/mysql8/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
+      - ./monitoreo/mysql8/01_usuario_mysql8.sql:/docker-entrypoint-initdb.d/01_usuario.sql:ro,Z
+      - ./monitoreo/mysql8/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro,Z
     networks:
       - monitoreo_net
 
   oracle21c:
     image: container-registry.oracle.com/database/express:21.3.0-xe
     container_name: sgir_oracle21c
-    restart: always
+    restart: unless-stopped
     environment:
-      - ORACLE_PWD=123Nokia$
+      - ORACLE_PWD=${ORACLE_PWD:-123Nokia$$}
       - ORACLE_CHARACTERSET=AL32UTF8
     ports:
       - "1521:1521"
     volumes:
-      - oracle_data:/opt/oracle/oradata
-      - ./monitoreo/oracle/usuario.sql:/opt/oracle/scripts/setup/01_init.sql
+      - oracle_data:/opt/oracle/oradata:Z
+      - ./monitoreo/oracle/usuario.sql:/opt/oracle/scripts/setup/01_init.sql:ro,z
     networks:
       - monitoreo_net
 
   oracle12c:
-    image: konnecteam/docker-oracle-12c:sequelize
+    image: docker.io/konnecteam/docker-oracle-12c:sequelize
     container_name: sgir_oracle12c
-    restart: always
+    restart: unless-stopped
     environment:
-      - ORACLE_PWD=123Nokia$
+      - ORACLE_PWD=${ORACLE_PWD:-123Nokia$$}
     ports:
       - "1522:1521"
     volumes:
-      - oracle12c_data:/u01/app/oracle
-      - ./monitoreo/oracle/usuario.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - oracle12c_data:/u01/app/oracle:Z
+      - ./monitoreo/oracle/usuario.sql:/docker-entrypoint-initdb.d/01_init.sql:ro,z
     networks:
       - monitoreo_net
 
   mongodb:
-    image: mongo:latest
+    image: docker.io/library/mongo:latest
     container_name: sgir_mongodb
-    restart: always
+    restart: unless-stopped
     environment:
-      - MONGO_INITDB_ROOT_USERNAME=sgir
-      - MONGO_INITDB_ROOT_PASSWORD=sgir
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-sgir}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-sgir}
       - MONGO_INITDB_DATABASE=admin
     ports:
       - "27017:27017"
     volumes:
-      - ./monitoreo/mongodb/01_usuario.js:/docker-entrypoint-initdb.d/01_usuario.js:ro
+      - ./monitoreo/mongodb/01_usuario.js:/docker-entrypoint-initdb.d/01_usuario.js:ro,Z
     networks:
       - monitoreo_net
 
   ssh_server:
     image: lscr.io/linuxserver/openssh-server:latest
     container_name: sgir_ssh_server
-    restart: always
+    restart: unless-stopped
     environment:
-      - USER_NAME=sgir_user
-      - USER_PASSWORD=sgir_pass
+      - USER_NAME=${SSH_USER_NAME:-sgir_user}
+      - USER_PASSWORD=${SSH_USER_PASSWORD:-sgir_pass}
       - PASSWORD_ACCESS=true
     ports:
       - "2222:2222"
@@ -91,37 +91,39 @@ services:
       - monitoreo_net
 
   ubuntu_stable:
-    image: ubuntu:22.04
+    image: docker.io/library/ubuntu:22.04
     container_name: sgir_ubuntu_stable
-    restart: always
+    restart: unless-stopped
     environment:
-      - USER_NAME=sgir_user
-      - USER_PASSWORD=sgir_pass
+      - USER_NAME=${SSH_USER_NAME:-sgir_user}
+      - USER_PASSWORD=${SSH_USER_PASSWORD:-sgir_pass}
     ports:
       - "2223:22"
     volumes:
-      - ./monitoreo/ubuntu_stable/init.sh:/init.sh
+      - ./monitoreo/ubuntu_stable/init.sh:/init.sh:ro,Z
     command: /bin/bash /init.sh
     networks:
       - monitoreo_net
 
   fedora_latest:
-    image: fedora:latest
+    image: registry.fedoraproject.org/fedora:latest
     container_name: sgir_fedora_latest
-    restart: always
+    restart: unless-stopped
     environment:
-      - USER_NAME=sgir_user
-      - USER_PASSWORD=sgir_pass
+      - USER_NAME=${SSH_USER_NAME:-sgir_user}
+      - USER_PASSWORD=${SSH_USER_PASSWORD:-sgir_pass}
     ports:
-      - "22:22"
+      # Changed from 22:22 because rootless Podman cannot bind privileged ports (<1024)
+      - "2224:22"
     volumes:
-      - ./monitoreo/fedora_latest/init.sh:/init.sh
+      - ./monitoreo/fedora_latest/init.sh:/init.sh:ro,Z
     command: /bin/bash /init.sh
     networks:
       - monitoreo_net
 
 networks:
   monitoreo_net:
+    name: sgir_monitoreo_net
     driver: bridge
 
 volumes:

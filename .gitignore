@@ -1,4 +1,6 @@
 ./bd/*.csv
+.env
+bd/.env
 
 # Docker volumes
 **/postgres_data/

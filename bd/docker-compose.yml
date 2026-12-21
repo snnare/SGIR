@@ -1,34 +1,45 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: docker.io/library/postgres:16-alpine
     container_name: sgir_postgres
-    restart: always
+    restart: unless-stopped
     environment:
-      - POSTGRES_USER=sgir
-      - POSTGRES_PASSWORD=sgir
-      - POSTGRES_DB=sgir_db
+      - POSTGRES_USER=${POSTGRES_USER:-sgir}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-sgir}
+      - POSTGRES_DB=${POSTGRES_DB:-sgir_db}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./documentacion/01_modelo_fisico.sql:/docker-entrypoint-initdb.d/01_init.sql
-      - ./documentacion/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql
-     # - ./documentacion/03_init.sql:/docker-entrypoint-initdb.d/03_init.sql
+      - postgres_data:/var/lib/postgresql/data:Z
+      - ./documentacion/01_modelo_fisico.sql:/docker-entrypoint-initdb.d/01_init.sql:ro,Z
+      - ./documentacion/02_seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sgir} -d ${POSTGRES_DB:-sgir_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
     networks:
       - monitoreo_net
+
   backend:
-    image: sgir-backend:latest
+    image: localhost/sgir-backend:latest
+    build:
+      context: ../../sgir_backend
+      dockerfile: Dockerfile
     container_name: sgir_backend
-    restart: always
+    restart: unless-stopped
     environment:
       - POSTGRES_HOST=db
-      - POSTGRES_USER=sgir
-      - POSTGRES_PASSWORD=sgir
-      - POSTGRES_DB=sgir_db
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-sgir}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-sgir}
+      - POSTGRES_DB=${POSTGRES_DB:-sgir_db}
+      - SECRET_KEY=${SECRET_KEY:-dev-only-change-in-production}
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     networks:
       - monitoreo_net
 
@@ -37,4 +48,5 @@ volumes:
 
 networks:
   monitoreo_net:
+    name: sgir_monitoreo_net
     driver: bridge
