@@ -52,7 +52,7 @@ CREATE TABLE Nivel_Alerta (
 
 CREATE TABLE Tipo_Metrica (
     id_tipo_metrica INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    nombre_tipo VARCHAR(50) NOT NULL,
+    nombre_tipo VARCHAR(50) NOT NULL UNIQUE,
     unidad_medida VARCHAR(20) NOT NULL
 );
 
@@ -79,7 +79,7 @@ CREATE TABLE Usuario (
 CREATE TABLE Servidor (
     id_servidor INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre_servidor VARCHAR(100) NOT NULL,
-    direccion_ip VARCHAR(45) NOT NULL, -- Soporta IPv4 e IPv6
+    direccion_ip VARCHAR(45) NOT NULL UNIQUE, -- Soporta IPv4 e IPv6
     es_legacy BOOLEAN DEFAULT FALSE,
     fecha_registro TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     descripcion TEXT,
@@ -128,8 +128,8 @@ CREATE TABLE Politica_de_Respaldo (
     expression_cron VARCHAR(100),
     hora_ejecucion TIME,
     dias_semana VARCHAR(50),
-    frecuencia_horas INT NOT NULL,
-    retencion_dias INT NOT NULL,
+    frecuencia_horas INT NOT NULL CHECK (frecuencia_horas > 0),
+    retencion_dias INT NOT NULL CHECK (retencion_dias > 0),
     script_path VARCHAR(512),
     id_tipo_respaldo INT NOT NULL REFERENCES Tipo_Respaldo(id_tipo_respaldo),
     id_estado_politica INT NOT NULL REFERENCES Estado_General(id_estado)
@@ -138,12 +138,13 @@ CREATE TABLE Politica_de_Respaldo (
 CREATE TABLE Instancia_DBMS (
     id_instancia INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre_instancia VARCHAR(100) NOT NULL,
-    puerto INT NOT NULL,
+    puerto INT NOT NULL CHECK (puerto BETWEEN 1 AND 65535),
     fecha_inicio TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     id_servidor INT NOT NULL REFERENCES Servidor(id_servidor) ON DELETE CASCADE,
     id_dbms INT NOT NULL REFERENCES DBMS(id_dbms),
     id_estado_instancia INT NOT NULL REFERENCES Estado_General(id_estado),
-    parametros_conexion JSONB DEFAULT '{}'::jsonb
+    parametros_conexion JSONB DEFAULT '{}'::jsonb,
+    CONSTRAINT uq_instancia_servidor_puerto_nombre UNIQUE (id_servidor, puerto, nombre_instancia)
 );
 
 -- ------------------------------------------------------------------------------
@@ -153,10 +154,11 @@ CREATE TABLE Instancia_DBMS (
 CREATE TABLE Base_de_Datos (
     id_base_datos INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre_base VARCHAR(150) NOT NULL,
-    tamano_mb NUMERIC(12, 2), -- Permite almacenar tamaños precisos
+    tamano_mb NUMERIC(12, 2) CHECK (tamano_mb IS NULL OR tamano_mb >= 0), -- Permite almacenar tamaños precisos
     fecha_creacion TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     id_instancia INT NOT NULL REFERENCES Instancia_DBMS(id_instancia) ON DELETE CASCADE,
-    id_estado_bd INT NOT NULL REFERENCES Estado_General(id_estado)
+    id_estado_bd INT NOT NULL REFERENCES Estado_General(id_estado),
+    CONSTRAINT uq_bd_instancia_nombre UNIQUE (id_instancia, nombre_base)
 );
 
 CREATE TABLE Monitoreo (
@@ -183,7 +185,7 @@ CREATE TABLE Respaldo (
   fecha_fin TIMESTAMPTZ,
   fecha_descubrimiento TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
   nombre_archivo VARCHAR(255),
-  tamano_mb NUMERIC(12, 2),
+  tamano_mb NUMERIC(12, 2) CHECK (tamano_mb IS NULL OR tamano_mb >= 0),
   hash_integridad VARCHAR(255),
   path_fisico_origen VARCHAR(512),
   ubicacion_actual VARCHAR(50) DEFAULT 'Origen',
@@ -193,7 +195,7 @@ CREATE TABLE Respaldo (
   id_politica INT NOT NULL REFERENCES Politica_de_Respaldo(id_politica),
   id_credencial INT REFERENCES Credencial_Acceso(id_credencial),
   id_estado_ejecucion INT NOT NULL REFERENCES Estado_General(id_estado),
-  metadata_tecnica JSON DEFAULT '{}'::jsonb
+  metadata_tecnica JSONB DEFAULT '{}'::jsonb
 );
 
 CREATE TABLE Metrica (
@@ -209,7 +211,7 @@ CREATE TABLE Alerta (
     descripcion TEXT NOT NULL,
     fecha_alerta TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
     id_servidor INT NOT NULL REFERENCES Servidor(id_servidor) ON DELETE CASCADE,
-    id_monitoreo BIGINT REFERENCES Monitoreo(id_monitoreo), -- Puede ser NULL si la alerta no viene del monitoreo directo
+    id_monitoreo BIGINT REFERENCES Monitoreo(id_monitoreo) ON DELETE SET NULL, -- Permite purgar sesiones antiguas sin violar FK
     id_nivel_alerta INT NOT NULL REFERENCES Nivel_Alerta(id_nivel_alerta),
     id_estado_alerta INT NOT NULL REFERENCES Estado_General(id_estado)
 );
@@ -223,3 +225,31 @@ CREATE TABLE Bitacora (
     id_usuario INT NOT NULL REFERENCES Usuario(id_usuario),
     id_tipo_evento INT NOT NULL REFERENCES Tipo_Evento_Auditoria(id_tipo_evento)
 );
+
+-- ------------------------------------------------------------------------------
+-- 6. ÍNDICES DE RENDIMIENTO (FKs, Monitoreo, Alertas, Auditoría y Respaldos)
+-- ------------------------------------------------------------------------------
+
+CREATE INDEX idx_servidor_criticidad_estado ON Servidor (id_nivel_criticidad, id_estado_servidor);
+CREATE INDEX idx_particion_servidor ON Particion (id_servidor);
+CREATE INDEX idx_credencial_servidor_tipo_estado ON Credencial_Acceso (id_servidor, id_tipo_acceso, id_estado_credencial);
+CREATE INDEX idx_ruta_respaldo_servidor ON Ruta_Respaldo (id_servidor);
+CREATE INDEX idx_instancia_servidor_dbms ON Instancia_DBMS (id_servidor, id_dbms);
+CREATE INDEX idx_base_datos_instancia_estado ON Base_de_Datos (id_instancia, id_estado_bd);
+
+CREATE INDEX idx_monitoreo_servidor_estado_fecha ON Monitoreo (id_servidor, id_estado_monitoreo, fecha_inicio DESC);
+CREATE INDEX idx_monitoreo_fecha_inicio ON Monitoreo (fecha_inicio);
+
+CREATE INDEX idx_metrica_monitoreo ON Metrica (id_monitoreo);
+CREATE INDEX idx_metrica_fecha_registro ON Metrica (fecha_registro);
+
+CREATE INDEX idx_alerta_estado_fecha ON Alerta (id_estado_alerta, fecha_alerta DESC);
+CREATE INDEX idx_alerta_servidor_estado ON Alerta (id_servidor, id_estado_alerta);
+CREATE INDEX idx_alerta_monitoreo ON Alerta (id_monitoreo);
+
+CREATE INDEX idx_respaldo_bd_estado ON Respaldo (id_base_datos, id_estado_ejecucion);
+CREATE INDEX idx_respaldo_politica ON Respaldo (id_politica);
+CREATE INDEX idx_respaldo_fecha_inicio ON Respaldo (fecha_inicio);
+
+CREATE INDEX idx_bitacora_fecha_evento ON Bitacora (fecha_evento DESC);
+CREATE INDEX idx_bitacora_usuario ON Bitacora (id_usuario);
